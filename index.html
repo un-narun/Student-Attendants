@@ -1,0 +1,77 @@
+<!DOCTYPE html><html lang="km"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>សិស្ស - ចុះវត្តមាន</title>
+<link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+body{font-family:'Kantumruy Pro',sans-serif;background:#f1f5f9;margin:0;padding:12px;color:#0f172a}
+.c{max-width:520px;margin:0 auto 12px;background:#fff;border-radius:16px;padding:16px;box-shadow:0 1px 3px #0002}
+h1{font-size:18px;margin:0 0 4px}h2{font-size:15px;margin:0 0 8px}.m{font-size:12px;color:#64748b}
+input{width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:10px;font:inherit;margin-top:6px}
+button,.b{display:block;box-sizing:border-box;width:100%;margin-top:8px;padding:12px;border:0;border-radius:10px;background:#2563eb;color:#fff;font:600 14px 'Kantumruy Pro';text-align:center;cursor:pointer}
+.w{background:#e2e8f0;color:#0f172a}.g{background:#059669;font-size:16px;padding:16px}.err{color:#dc2626}.ok{color:#059669}
+#rd{margin-top:8px;border-radius:10px;overflow:hidden}table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px;border-bottom:1px solid #e2e8f0;text-align:left}
+#msg{margin-top:10px;font-size:14px;font-weight:600}
+</style></head><body>
+<div class="c"><h1>🎓 ចុះវត្តមានសិស្ស</h1><div class="m">Scan QR គ្រូដែលកំពុងបង្ហាញ ដោយនៅក្បែរគ្រូ និងបើក Location</div></div>
+<div class="c"><h2>ព័ត៌មានរបស់ខ្ញុំ (បំពេញម្តង)</h2>
+<input id="sid" placeholder="អត្តលេខសិស្ស"><input id="snm" placeholder="ឈ្មោះ"><input id="scl" placeholder="ថ្នាក់ (មិនបង្ខំ)">
+<button class="w" onclick="saveMe()">💾 រក្សាទុក</button>
+<label class="b w" style="font-size:12px">ឬ Upload QR សិស្សរបស់ខ្ញុំ ដើម្បីបំពេញស្វ័យប្រវត្តិ<input type="file" accept="image/*" hidden onchange="upMe(this)"></label></div>
+<div class="c"><h2>ចុះវត្តមាន</h2>
+<button class="g" onclick="cam()">📷 Scan QR គ្រូ</button>
+<label class="b w">📸 ថតរូប QR គ្រូ (បើកាមេរ៉ាខាងលើមិនដំណើរការ)<input type="file" accept="image/*" capture="environment" hidden onchange="shot(this)"></label>
+<div id="rd"></div><div id="msg"></div></div>
+<div class="c"><h2>វត្តមានរបស់ខ្ញុំ</h2><button class="w" onclick="hist()">🔄 ផ្ទុកឡើងវិញ</button>
+<table><thead><tr><th>ថ្ងៃ</th><th>ម៉ោង</th><th>មុខវិជ្ជា</th><th>គ្រូ</th></tr></thead><tbody id="tb"></tbody></table></div>
+<div id="hold" style="position:absolute;left:-9999px;width:300px;height:300px"></div>
+<script>
+const API_URL = 'ដាក់_URL_APPS_SCRIPT_នៅទីនេះ';   // https://script.google.com/macros/s/.../exec
+const $ = id => document.getElementById(id);
+let ME = JSON.parse(localStorage.getItem('student') || 'null'), qr = null, busy = false;
+const say = (t, c) => { $('msg').className = c || ''; $('msg').textContent = t; };
+function fill() { if (ME) { $('sid').value = ME.id; $('snm').value = ME.name; $('scl').value = ME.dept || ''; } }
+function saveMe() {
+  const id = $('sid').value.trim(), name = $('snm').value.trim();
+  if (!id || !name) return say('សូមបំពេញអត្តលេខ និងឈ្មោះ', 'err');
+  ME = { id, name, dept: $('scl').value.trim() }; localStorage.setItem('student', JSON.stringify(ME)); say('បានរក្សាទុក ✔ ឥឡូវ Scan QR គ្រូ', 'ok'); hist();
+}
+async function api(p) { const r = await fetch(API_URL, { method: 'POST', body: JSON.stringify(p) }); return r.json(); }
+async function decodeFile(f) { const s = new Html5Qrcode('hold'); try { return await s.scanFile(f, false); } finally { try { s.clear(); } catch (e) {} } }
+async function upMe(inp) {
+  const f = inp.files[0]; inp.value = ''; if (!f) return;
+  try { const p = (await decodeFile(f)).split('|'); if (p.length < 2 || p[0] === 'ATT') throw 0;
+    $('sid').value = p[0]; $('snm').value = p[1]; $('scl').value = p[2] || ''; saveMe();
+  } catch (e) { say('រកមិនឃើញ QR សិស្សក្នុងរូបនេះទេ', 'err'); }
+}
+async function stopCam() { if (qr) { try { await qr.stop(); } catch (e) {} qr = null; } $('rd').innerHTML = ''; }
+async function cam() {
+  await stopCam();
+  if (!window.isSecureContext || !navigator.mediaDevices) return say('កាមេរ៉ាត្រូវការ HTTPS · សូមប្រើប៊ូតុង "ថតរូប QR គ្រូ"', 'err');
+  $('rd').innerHTML = '<div id="r"></div>'; qr = new Html5Qrcode('r');
+  try { await qr.start({ facingMode: 'environment' }, { fps: 10, qrbox: 230 }, t => { stopCam(); got(t); }, () => {}); }
+  catch (e) { await stopCam(); say('បើកកាមេរ៉ាមិនបាន៖ ពិនិត្យការអនុញ្ញាត ឬប្រើ "ថតរូប QR គ្រូ"', 'err'); }
+}
+async function shot(inp) { const f = inp.files[0]; inp.value = ''; if (!f) return; try { got(await decodeFile(f)); } catch (e) { say('រកមិនឃើញ QR ក្នុងរូបនេះទេ សូមថតឲ្យជិត និងច្បាស់', 'err'); } }
+function got(text) {
+  const p = text.split('|');
+  if (p[0] !== 'ATT' || p.length < 3) return say('នេះមិនមែនជា QR គ្រូទេ', 'err');
+  if (!ME) return say('សូមបំពេញព័ត៌មានរបស់អ្នក និងចុច "រក្សាទុក" ជាមុន', 'err');
+  if (busy) return; busy = true;
+  if (!navigator.geolocation) { busy = false; return say('Browser មិនគាំទ្រទីតាំង', 'err'); }
+  say('កំពុងយកទីតាំង... (សូមអនុញ្ញាត Location)');
+  navigator.geolocation.getCurrentPosition(async pos => {
+    try {
+      const r = await api({ action: 'checkin', sid: p[1], token: p[2], studentId: ME.id, name: ME.name, lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy });
+      say(r.ok ? '✔ ' + r.message + (r.subject ? ' · ' + r.subject : '') : r.error, r.ok && !r.duplicate ? 'ok' : 'err'); if (r.ok) hist();
+    } catch (e) { say('ភ្ជាប់ម៉ាស៊ីនមេមិនបាន៖ ពិនិត្យអ៊ីនធឺណិត', 'err'); }
+    busy = false;
+  }, e => { busy = false; say('មិនអាចយកទីតាំង៖ សូមបើក Location ហើយអនុញ្ញាត Browser (ត្រូវការដើម្បីបញ្ជាក់ថាអ្នកនៅក្បែរគ្រូ)', 'err'); },
+  { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+}
+async function hist() {
+  if (!ME) return;
+  try { const r = await api({ action: 'mine', studentId: ME.id }); if (!r.ok) return;
+    $('tb').innerHTML = r.list.map(x => `<tr><td>${x.date}</td><td>${x.time}</td><td>${x.subject}</td><td>${x.teacher}</td></tr>`).join(''); } catch (e) {}
+}
+fill(); hist();
+</script></body></html>
