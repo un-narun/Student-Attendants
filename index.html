@@ -23,7 +23,8 @@
 
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 
     <style>
@@ -160,11 +161,15 @@
                         </p>
                         <label class="flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-semibold py-3 px-4 rounded-xl shadow-sm transition cursor-pointer text-sm">
                             <i class="fa-solid fa-camera-retro"></i>
-                            <span>ថតរូប QR ដើម្បីស្កេន</span>
+                            <span>ថតរូប ឬ Upload រូប QR</span>
                             <input id="photo-scan-input" type="file" accept="image/*" capture="environment" class="sr-only" onchange="handlePhotoScan(this)">
                         </label>
                         <p class="text-[11px] text-emerald-700">បើកកាមេរ៉ាធម្មតា → ថតរូប QR របស់គ្រូ → កម្មវិធីកត់វត្តមានស្វ័យប្រវត្តិ។</p>
                     </div>
+                    <label class="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 px-4 rounded-xl cursor-pointer text-sm">
+                        <i class="fa-solid fa-upload"></i><span>Upload កាត QR របស់ខ្ញុំ ដើម្បីចុះវត្តមាន</span>
+                        <input type="file" accept="image/*" class="sr-only" onchange="uploadMyQR(this)">
+                    </label>
                     <div id="qr-file-holder" style="position:absolute;left:-9999px;top:0;width:320px;height:320px;overflow:hidden" aria-hidden="true"></div>
                 </div>
 
@@ -1090,5 +1095,64 @@
     window.cloudSave = cloudSave;
     window.cloudPull = cloudPull;
     </script>
+<script>
+const API_URL='https://script.google.com/macros/s/AKfycby9ZPMpAGpjRyVUzgU5SAAbJlwjYkDo2183c0AksMfB2lUg27Wb5lxSp2dHGAAuYWUJ/exec';
+// QR with UTF-8 (Khmer) support and white margin
+function QRCode(el,o){qrcode.stringToBytes=qrcode.stringToBytesFuncs['UTF-8'];
+ const q=qrcode(0,'M');q.addData(o.text);q.make();const n=q.getModuleCount(),s=8,c=document.createElement('canvas');
+ c.width=c.height=(n+8)*s;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.fillStyle='#000';
+ for(let r=0;r<n;r++)for(let k=0;k<n;k++)if(q.isDark(r,k))x.fillRect((k+4)*s,(r+4)*s,s,s);
+ c.style.width=o.width+'px';c.style.maxWidth='100%';el.appendChild(c);}
+QRCode.CorrectLevel={H:'M'};
+// Decode an uploaded image / screenshot
+scanQrPhoto=async function(file){const img=await loadImageSource(file);
+ for(const max of [1000,1600,700,450,2400]){const k=Math.min(1,max/Math.max(img.width,img.height)),w=Math.round(img.width*k),h=Math.round(img.height*k),p=40,c=document.createElement('canvas');
+  c.width=w+p*2;c.height=h+p*2;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,p,p,w,h);
+  const r=jsQR(x.getImageData(0,0,c.width,c.height).data,c.width,c.height,{inversionAttempts:'attemptBoth'});
+  if(r&&r.data){lastScanCooldown={};processScannedData(r.data);return;}}
+ showToast('រកមិនឃើញ QR ក្នុងរូបនេះទេ! សូមប្រើរូបច្បាស់ជាងនេះ។','warning');};
+// text/plain avoids the CORS preflight that Apps Script cannot answer
+async function api(body){const r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)});
+ const j=await r.json();if(!j.ok)throw new Error(j.error||'API error');return j;}
+
+const STUDENT_KEY='student123';
+const hist=()=>{saveHistory();renderHistory();};
+let sending=false;
+async function flush(){if(sending)return;sending=true;
+ try{for(const h of myHistory.filter(h=>h.sent===false)){
+  await api({action:'save',key:STUDENT_KEY,records:[{uid:h.uid,id:h.studentId,name:h.studentName,dept:h.dept,date:h.date,time:h.time,status:h.status,subject:h.subject,teacher:h.teacher}]});
+  h.sent=true;saveHistory();showToast('☁ បានផ្ញើទៅគ្រូរួចរាល់','success');}}
+ catch(e){showToast('មិនទាន់ផ្ញើដល់ Sheet — នឹងព្យាយាមម្ដងទៀត','warning');}finally{sending=false;}}
+cloudPushOne=async function(rec){rec.sent=false;saveHistory();flush();};
+cloudSaved=()=>true;
+cloudPull=async function(manual){if(!studentInfo.id)return;
+ try{const j=await api({action:'list',key:STUDENT_KEY,studentId:studentInfo.id});
+  j.records.forEach(r=>{const i=myHistory.findIndex(h=>h.date===r.date&&h.dept===r.dept&&(h.subject||'')===r.subject);
+   const rec={...r,studentName:r.name,sent:true};if(i<0)myHistory.push(rec);else if(myHistory[i].sent!==false)myHistory[i]=rec;});
+  hist();document.getElementById('cloud-dot').className='w-2 h-2 rounded-full bg-emerald-500';document.getElementById('cl-status').textContent='✅ ភ្ជាប់បាន';}
+ catch(e){document.getElementById('cl-status').textContent='❌ '+e.message;}};
+cloudSave=()=>cloudPull(true);
+document.addEventListener('DOMContentLoaded',()=>{document.getElementById('photo-scan-input').removeAttribute('capture');
+ const u=document.getElementById('cl-url');u.value=API_URL;u.readOnly=true;const k=document.getElementById('cl-key');k.value=STUDENT_KEY;k.readOnly=true;
+ flush();cloudPull();window.addEventListener('online',flush);
+ setInterval(()=>{flush();if(document.getElementById('cl-auto').checked)cloudPull();},30000);});
+</script>
+<script>
+let ownUpload=false;
+const _studentProc=processScannedData;
+processScannedData=function(text){if(!ownUpload)return _studentProc(text);
+ const [id,name,dept='ទូទៅ']=String(text).split('|').map(s=>s.trim());
+ if(id==='LIVE'||!id||!name){showToast('នេះមិនមែនកាត QR សិស្សទេ!','warning');return;}
+ if(studentInfo.id&&studentInfo.id!==id){showToast('កាត QR នេះមិនមែនជារបស់អ្នកទេ!','error');playBeep('error');return;}
+ if(!studentInfo.id){studentInfo={id,name,dept};localStorage.setItem(STORAGE_KEY_STUDENT,JSON.stringify(studentInfo));
+  document.getElementById('student-id').value=id;document.getElementById('student-name').value=name;document.getElementById('student-class').value=dept;renderMyCard();}
+ const date=getFormattedDate();
+ if(myHistory.some(h=>h.date===date&&h.dept===dept&&!h.subject)){showToast('អ្នកបានចុះវត្តមានថ្ងៃនេះរួចហើយ!','warning');return;}
+ const rec={uid:'h-'+Date.now(),date,time:getFormattedTime(),status:'វត្តមាន',dept,teacher:'',subject:'',studentId:id,studentName:name};
+ myHistory.push(rec);saveHistory();renderHistory();showLastScan(rec);playBeep();
+ showToast('✅ បានកត់វត្តមានរបស់ '+name,'success');cloudPushOne(rec);};
+async function uploadMyQR(input){const file=input.files[0];input.value='';if(!file)return;ownUpload=true;
+ try{await scanQrPhoto(file);}catch(e){showToast('អានរូបភាពមិនបាន!','error');}finally{ownUpload=false;}}
+</script>
 </body>
 </html>
