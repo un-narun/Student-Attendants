@@ -1,77 +1,1094 @@
-<!DOCTYPE html><html lang="km"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>សិស្ស - ចុះវត្តមាន</title>
-<link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@400;600;700&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-<style>
-body{font-family:'Kantumruy Pro',sans-serif;background:#f1f5f9;margin:0;padding:12px;color:#0f172a}
-.c{max-width:520px;margin:0 auto 12px;background:#fff;border-radius:16px;padding:16px;box-shadow:0 1px 3px #0002}
-h1{font-size:18px;margin:0 0 4px}h2{font-size:15px;margin:0 0 8px}.m{font-size:12px;color:#64748b}
-input{width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:10px;font:inherit;margin-top:6px}
-button,.b{display:block;box-sizing:border-box;width:100%;margin-top:8px;padding:12px;border:0;border-radius:10px;background:#2563eb;color:#fff;font:600 14px 'Kantumruy Pro';text-align:center;cursor:pointer}
-.w{background:#e2e8f0;color:#0f172a}.g{background:#059669;font-size:16px;padding:16px}.err{color:#dc2626}.ok{color:#059669}
-#rd{margin-top:8px;border-radius:10px;overflow:hidden}table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px;border-bottom:1px solid #e2e8f0;text-align:left}
-#msg{margin-top:10px;font-size:14px;font-weight:600}
-</style></head><body>
-<div class="c"><h1>🎓 ចុះវត្តមានសិស្ស</h1><div class="m">Scan QR គ្រូដែលកំពុងបង្ហាញ ដោយនៅក្បែរគ្រូ និងបើក Location</div></div>
-<div class="c"><h2>ព័ត៌មានរបស់ខ្ញុំ (បំពេញម្តង)</h2>
-<input id="sid" placeholder="អត្តលេខសិស្ស"><input id="snm" placeholder="ឈ្មោះ"><input id="scl" placeholder="ថ្នាក់ (មិនបង្ខំ)">
-<button class="w" onclick="saveMe()">💾 រក្សាទុក</button>
-<label class="b w" style="font-size:12px">ឬ Upload QR សិស្សរបស់ខ្ញុំ ដើម្បីបំពេញស្វ័យប្រវត្តិ<input type="file" accept="image/*" hidden onchange="upMe(this)"></label></div>
-<div class="c"><h2>ចុះវត្តមាន</h2>
-<button class="g" onclick="cam()">📷 Scan QR គ្រូ</button>
-<label class="b w">📸 ថតរូប QR គ្រូ (បើកាមេរ៉ាខាងលើមិនដំណើរការ)<input type="file" accept="image/*" capture="environment" hidden onchange="shot(this)"></label>
-<div id="rd"></div><div id="msg"></div></div>
-<div class="c"><h2>វត្តមានរបស់ខ្ញុំ</h2><button class="w" onclick="hist()">🔄 ផ្ទុកឡើងវិញ</button>
-<table><thead><tr><th>ថ្ងៃ</th><th>ម៉ោង</th><th>មុខវិជ្ជា</th><th>គ្រូ</th></tr></thead><tbody id="tb"></tbody></table></div>
-<div id="hold" style="position:absolute;left:-9999px;width:300px;height:300px"></div>
-<script>
-const API_URL = 'ដាក់_URL_APPS_SCRIPT_នៅទីនេះ';   // https://script.google.com/macros/s/.../exec
-const $ = id => document.getElementById(id);
-let ME = JSON.parse(localStorage.getItem('student') || 'null'), qr = null, busy = false;
-const say = (t, c) => { $('msg').className = c || ''; $('msg').textContent = t; };
-function fill() { if (ME) { $('sid').value = ME.id; $('snm').value = ME.name; $('scl').value = ME.dept || ''; } }
-function saveMe() {
-  const id = $('sid').value.trim(), name = $('snm').value.trim();
-  if (!id || !name) return say('សូមបំពេញអត្តលេខ និងឈ្មោះ', 'err');
-  ME = { id, name, dept: $('scl').value.trim() }; localStorage.setItem('student', JSON.stringify(ME)); say('បានរក្សាទុក ✔ ឥឡូវ Scan QR គ្រូ', 'ok'); hist();
-}
-async function api(p) { const r = await fetch(API_URL, { method: 'POST', body: JSON.stringify(p) }); return r.json(); }
-async function decodeFile(f) { const s = new Html5Qrcode('hold'); try { return await s.scanFile(f, false); } finally { try { s.clear(); } catch (e) {} } }
-async function upMe(inp) {
-  const f = inp.files[0]; inp.value = ''; if (!f) return;
-  try { const p = (await decodeFile(f)).split('|'); if (p.length < 2 || p[0] === 'ATT') throw 0;
-    $('sid').value = p[0]; $('snm').value = p[1]; $('scl').value = p[2] || ''; saveMe();
-  } catch (e) { say('រកមិនឃើញ QR សិស្សក្នុងរូបនេះទេ', 'err'); }
-}
-async function stopCam() { if (qr) { try { await qr.stop(); } catch (e) {} qr = null; } $('rd').innerHTML = ''; }
-async function cam() {
-  await stopCam();
-  if (!window.isSecureContext || !navigator.mediaDevices) return say('កាមេរ៉ាត្រូវការ HTTPS · សូមប្រើប៊ូតុង "ថតរូប QR គ្រូ"', 'err');
-  $('rd').innerHTML = '<div id="r"></div>'; qr = new Html5Qrcode('r');
-  try { await qr.start({ facingMode: 'environment' }, { fps: 10, qrbox: 230 }, t => { stopCam(); got(t); }, () => {}); }
-  catch (e) { await stopCam(); say('បើកកាមេរ៉ាមិនបាន៖ ពិនិត្យការអនុញ្ញាត ឬប្រើ "ថតរូប QR គ្រូ"', 'err'); }
-}
-async function shot(inp) { const f = inp.files[0]; inp.value = ''; if (!f) return; try { got(await decodeFile(f)); } catch (e) { say('រកមិនឃើញ QR ក្នុងរូបនេះទេ សូមថតឲ្យជិត និងច្បាស់', 'err'); } }
-function got(text) {
-  const p = text.split('|');
-  if (p[0] !== 'ATT' || p.length < 3) return say('នេះមិនមែនជា QR គ្រូទេ', 'err');
-  if (!ME) return say('សូមបំពេញព័ត៌មានរបស់អ្នក និងចុច "រក្សាទុក" ជាមុន', 'err');
-  if (busy) return; busy = true;
-  if (!navigator.geolocation) { busy = false; return say('Browser មិនគាំទ្រទីតាំង', 'err'); }
-  say('កំពុងយកទីតាំង... (សូមអនុញ្ញាត Location)');
-  navigator.geolocation.getCurrentPosition(async pos => {
-    try {
-      const r = await api({ action: 'checkin', sid: p[1], token: p[2], studentId: ME.id, name: ME.name, lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy });
-      say(r.ok ? '✔ ' + r.message + (r.subject ? ' · ' + r.subject : '') : r.error, r.ok && !r.duplicate ? 'ok' : 'err'); if (r.ok) hist();
-    } catch (e) { say('ភ្ជាប់ម៉ាស៊ីនមេមិនបាន៖ ពិនិត្យអ៊ីនធឺណិត', 'err'); }
-    busy = false;
-  }, e => { busy = false; say('មិនអាចយកទីតាំង៖ សូមបើក Location ហើយអនុញ្ញាត Browser (ត្រូវការដើម្បីបញ្ជាក់ថាអ្នកនៅក្បែរគ្រូ)', 'err'); },
-  { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
-}
-async function hist() {
-  if (!ME) return;
-  try { const r = await api({ action: 'mine', studentId: ME.id }); if (!r.ok) return;
-    $('tb').innerHTML = r.list.map(x => `<tr><td>${x.date}</td><td>${x.time}</td><td>${x.subject}</td><td>${x.teacher}</td></tr>`).join(''); } catch (e) {}
-}
-fill(); hist();
-</script></body></html>
+<!DOCTYPE html>
+<html lang="km">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#059669">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <title>[សិស្ស] កម្មវិធីស្រង់វត្តមានដោយ QR Code</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        if (window.tailwind) {
+            tailwind.config = {
+                theme: { extend: { fontFamily: { sans: ['"Kantumruy Pro"', 'sans-serif'] } } }
+            };
+        }
+    </script>
+
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Kantumruy Pro', 'Khmer OS Battambang', system-ui, -apple-system, sans-serif;
+            background-color: #f0fdf4;
+            margin: 0;
+        }
+        .hidden { display: none !important; }
+        #reader { width: 100% !important; border: none !important; border-radius: 0.75rem; overflow: hidden; }
+        #reader video { border-radius: 0.75rem; object-fit: cover; }
+        #reader__dashboard_section_csr span, #reader__dashboard_section_swaplink { display: none !important; }
+        .tab-content { animation: fadeIn 0.25s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+        button { touch-action: manipulation; }
+        .fixed.inset-0 > .bg-white { max-height: 92vh; overflow-y: auto; }
+        .pulse-ring { animation: pulseRing 1.5s ease-out infinite; }
+        @keyframes pulseRing {
+            0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+            70% { box-shadow: 0 0 0 20px rgba(16, 185, 129, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+        }
+        .student-badge {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+        }
+    </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-600 text-white shadow-lg sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center space-x-3">
+                <div class="bg-white/20 p-2.5 rounded-xl backdrop-blur-sm">
+                    <i class="fa-solid fa-user-graduate text-2xl text-white"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h1 class="text-lg sm:text-xl font-bold tracking-wide leading-tight">ទំព័រសិស្ស — ស្រង់វត្តមាន</h1>
+                        <span id="network-status-badge" class="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-300/30 border border-emerald-200/50 text-emerald-50">
+                            <span id="network-dot" class="w-2 h-2 rounded-full bg-emerald-300"></span>
+                            <span id="network-text">Online</span>
+                        </span>
+                    </div>
+                    <p class="text-xs text-emerald-100">ស្កេន QR របស់គ្រូ • មើលកាត QR ផ្ទាល់ខ្លួន • ពិនិត្យប្រវត្តិវត្តមាន</p>
+                </div>
+            </div>
+            <div class="bg-white/15 backdrop-blur-sm px-3.5 py-1.5 rounded-xl border border-white/20 text-right">
+                <div id="live-time" class="text-sm sm:text-base font-bold tabular-nums">00:00:00</div>
+                <div id="live-date" class="text-[11px] text-emerald-100">ថ្ងៃទី... ខែ... ឆ្នាំ...</div>
+            </div>
+        </div>
+
+        <nav class="bg-emerald-800/40 border-t border-white/10">
+            <div class="max-w-7xl mx-auto px-2 sm:px-4 flex justify-around sm:justify-start sm:space-x-2 overflow-x-auto">
+                <button onclick="switchTab('scan')" id="tab-btn-scan" class="tab-btn flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 border-white text-white transition-all whitespace-nowrap">
+                    <i class="fa-solid fa-camera"></i><span>ស្កេន QR គ្រូ</span>
+                </button>
+                <button onclick="switchTab('mycard')" id="tab-btn-mycard" class="tab-btn flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium border-b-2 border-transparent text-emerald-100 hover:text-white transition-all whitespace-nowrap">
+                    <i class="fa-solid fa-id-card"></i><span>កាត QR របស់ខ្ញុំ</span>
+                </button>
+                <button onclick="switchTab('history')" id="tab-btn-history" class="tab-btn flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium border-b-2 border-transparent text-emerald-100 hover:text-white transition-all whitespace-nowrap">
+                    <i class="fa-solid fa-clock-rotate-left"></i><span>ប្រវត្តិវត្តមាន</span>
+                    <span id="nav-badge-history" class="bg-amber-400 text-slate-900 text-xs font-bold px-2 py-0.5 rounded-full">0</span>
+                </button>
+                <button onclick="switchTab('cloud')" id="tab-btn-cloud" class="tab-btn flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium border-b-2 border-transparent text-emerald-100 hover:text-white transition-all whitespace-nowrap">
+                    <i class="fa-solid fa-cloud"></i><span>Google Sheet</span>
+                    <span id="cloud-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+                </button>
+            </div>
+        </nav>
+    </header>
+
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 py-6">
+
+        <!-- ========================================== -->
+        <!-- TAB 1: SCAN TEACHER'S QR                   -->
+        <!-- ========================================== -->
+        <section id="tab-scan" class="tab-content space-y-6">
+            <div class="max-w-3xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Camera Viewport -->
+                <div class="bg-white rounded-2xl shadow-sm border border-emerald-200 p-4 sm:p-5 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                        <h2 class="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                            ស្កេន QR គ្រូ
+                        </h2>
+                        <select id="camera-select" class="text-xs sm:text-sm bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 w-full sm:w-auto sm:max-w-[200px]">
+                            <option value="">ស្វ័យប្រវត្តិ</option>
+                        </select>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <div class="grid grid-cols-2 gap-1 flex-1 bg-slate-100 p-1 rounded-xl">
+                            <button id="facing-btn-environment" onclick="setCameraFacing('environment')" class="py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5">
+                                <i class="fa-solid fa-camera"></i><span>ក្រោយ</span>
+                            </button>
+                            <button id="facing-btn-user" onclick="setCameraFacing('user')" class="py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5">
+                                <i class="fa-solid fa-camera-rotate"></i><span>មុខ</span>
+                            </button>
+                        </div>
+                        <button onclick="flipCamera()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition">
+                            <i class="fa-solid fa-rotate"></i>
+                        </button>
+                    </div>
+
+                    <div class="relative bg-slate-900 rounded-xl overflow-hidden min-h-[280px] sm:min-h-[340px] flex flex-col items-center justify-center border-2 border-dashed border-emerald-300">
+                        <div id="reader" class="w-full"></div>
+                        <div id="camera-placeholder" class="text-center p-6 text-slate-300 space-y-3">
+                            <div class="w-16 h-16 bg-slate-800 rounded-full flex items-center justify-center mx-auto text-emerald-400">
+                                <i class="fa-solid fa-qrcode text-2xl"></i>
+                            </div>
+                            <p class="text-sm font-medium text-white">កាមេរ៉ាមិនទាន់ដំណើរការទេ</p>
+                            <p class="text-xs text-slate-400 max-w-xs mx-auto">ចុចប៊ូតុង "បើកកាមេរ៉ាស្កេន" ខាងក្រោម ដើម្បីស្កេន QR របស់គ្រូ។</p>
+                        </div>
+                    </div>
+
+                    <div class="flex gap-3 pt-1">
+                        <button id="btn-start-scan" onclick="startScanner()" class="flex-1 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-semibold py-3.5 px-4 rounded-xl shadow-sm transition flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-play"></i><span>បើកកាមេរ៉ាស្កេន</span>
+                        </button>
+                        <button id="btn-stop-scan" onclick="stopScanner()" disabled class="flex-1 bg-rose-500 hover:bg-rose-600 disabled:bg-slate-200 disabled:text-slate-400 text-white font-semibold py-3.5 px-4 rounded-xl shadow-sm transition flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-stop"></i><span>បិទកាមេរ៉ា</span>
+                        </button>
+                    </div>
+
+                    <div id="camera-warning" class="hidden text-xs bg-amber-50 border border-amber-300 text-amber-900 rounded-xl p-3 leading-relaxed"></div>
+
+                    <!-- Photo fallback -->
+                    <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 space-y-2">
+                        <p class="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
+                            <i class="fa-solid fa-mobile-screen-button"></i>
+                            ជម្រើសសម្រាប់ទូរសព្ទ៖ ថតរូប QR របស់គ្រូ
+                        </p>
+                        <label class="flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-semibold py-3 px-4 rounded-xl shadow-sm transition cursor-pointer text-sm">
+                            <i class="fa-solid fa-camera-retro"></i>
+                            <span>ថតរូប QR ដើម្បីស្កេន</span>
+                            <input id="photo-scan-input" type="file" accept="image/*" capture="environment" class="sr-only" onchange="handlePhotoScan(this)">
+                        </label>
+                        <p class="text-[11px] text-emerald-700">បើកកាមេរ៉ាធម្មតា → ថតរូប QR របស់គ្រូ → កម្មវិធីកត់វត្តមានស្វ័យប្រវត្តិ។</p>
+                    </div>
+                    <div id="qr-file-holder" style="position:absolute;left:-9999px;top:0;width:320px;height:320px;overflow:hidden" aria-hidden="true"></div>
+                </div>
+
+                <!-- Info & Manual Input -->
+                <div class="space-y-5">
+                    <!-- Student Identity -->
+                    <div class="bg-white rounded-2xl shadow-sm border border-emerald-200 p-5 space-y-3">
+                        <h3 class="text-sm font-bold text-slate-700 flex items-center gap-2">
+                            <i class="fa-solid fa-user text-emerald-600"></i>
+                            ព័ត៌មានសិស្ស
+                        </h3>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">អត្តលេខ (ID)</label>
+                            <input type="text" id="student-id" placeholder="ឧ. STU-101" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">ឈ្មោះពេញ</label>
+                            <input type="text" id="student-name" placeholder="ឧ. សុខ វិសាល" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">ថ្នាក់រៀន</label>
+                            <input type="text" id="student-class" placeholder="ឧ. ថ្នាក់ទី ១២ ក" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        </div>
+                        <button onclick="saveStudentInfo()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-xl text-sm transition flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-save"></i><span>រក្សាទុកព័ត៌មាន</span>
+                        </button>
+                        <p id="student-saved-hint" class="text-xs text-emerald-600 text-center hidden">
+                            <i class="fa-solid fa-check-circle"></i> បានរក្សាទុក!
+                        </p>
+                    </div>
+
+                    <!-- Last Scan Result -->
+                    <div id="last-scan-card" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-3">
+                        <h3 class="text-sm font-bold text-slate-700 flex items-center gap-2">
+                            <i class="fa-solid fa-id-card text-emerald-600"></i>
+                            លទ្ធផលស្កេនចុងក្រោយ
+                        </h3>
+                        <div id="last-scan-content" class="bg-slate-50 rounded-xl p-4 text-center border border-slate-100">
+                            <p class="text-xs text-slate-400">មិនទាន់មានទិន្នន័យស្កេននៅឡើយទេ</p>
+                        </div>
+                    </div>
+
+                    <!-- Manual Input (Demo) -->
+                    <div class="bg-gradient-to-br from-slate-800 to-slate-900 text-white rounded-2xl shadow-sm p-5 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-sm font-bold flex items-center gap-2">
+                                <i class="fa-solid fa-keyboard text-amber-400"></i>
+                                បញ្ចូលកូដដោយដៃ
+                            </h3>
+                            <span class="text-[10px] bg-white/10 px-2 py-0.5 rounded-full text-slate-300">Demo</span>
+                        </div>
+                        <p class="text-xs text-slate-300 leading-relaxed">ប្រសិនបើកាមេរ៉ាមិនដំណើរការ អ្នកអាចវាយកូដ LIVE ដែលគ្រូបង្ហាញ៖</p>
+                        <div class="flex gap-2">
+                            <input type="text" id="manual-live-input" placeholder="LIVE|teacher|subject|class|..." class="flex-1 bg-white/10 border border-white/20 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-emerald-400">
+                            <button onclick="handleManualLive()" class="bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold px-4 py-2 rounded-xl text-xs transition whitespace-nowrap">ចុះវត្តមាន</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- TAB 2: MY QR CARD                          -->
+        <!-- ========================================== -->
+        <section id="tab-mycard" class="tab-content hidden">
+            <div class="max-w-md mx-auto bg-white rounded-2xl shadow-sm border border-emerald-200 p-6 space-y-4">
+                <div class="text-center border-b border-slate-100 pb-3">
+                    <h2 class="text-lg font-bold text-slate-800 flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-id-card text-emerald-600"></i>
+                        កាត QR ផ្ទាល់ខ្លួន
+                    </h2>
+                    <p class="text-xs text-slate-500 mt-1">បង្ហាញ QR នេះដល់គ្រូ ដើម្បីស្កេនចូលវត្តមាន</p>
+                </div>
+
+                <div id="mycard-badge" class="bg-gradient-to-b from-emerald-50 to-white border-2 border-emerald-200 rounded-2xl p-5 w-full shadow-sm flex flex-col items-center">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-100 px-2.5 py-0.5 rounded-full mb-3">កាតសម្គាល់វត្តមាន</span>
+                    <div id="mycard-qr" class="bg-white p-3 rounded-xl shadow-inner border border-slate-100 flex items-center justify-center min-h-[220px] min-w-[220px]">
+                        <span class="text-xs text-slate-400 text-center px-4">សូមបំពេញព័ត៌មានសិស្សជាមុនសិន</span>
+                    </div>
+                    <div class="mt-3 text-center space-y-0.5">
+                        <div id="mycard-name" class="font-bold text-slate-800 text-lg">---</div>
+                        <div id="mycard-id" class="text-xs font-semibold text-emerald-600">ID: ---</div>
+                        <div id="mycard-class" class="text-xs text-slate-500">ថ្នាក់ / ផ្នែក</div>
+                    </div>
+                </div>
+
+                <button id="btn-download-mycard" onclick="downloadMyCard()" disabled class="w-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 text-white font-semibold py-2.5 px-4 rounded-xl shadow-sm transition flex items-center justify-center gap-2 text-sm">
+                    <i class="fa-solid fa-download"></i><span>ទាញយកកាត QR (PNG)</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- TAB 3: ATTENDANCE HISTORY                  -->
+        <!-- ========================================== -->
+        <section id="tab-history" class="tab-content hidden space-y-5">
+            <!-- Stats -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 max-w-4xl mx-auto">
+                <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg"><i class="fa-solid fa-check-circle"></i></div>
+                    <div><p class="text-xs text-slate-500 font-medium">វត្តមាន</p><p id="stat-present" class="text-2xl font-bold text-emerald-600">0</p></div>
+                </div>
+                <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-lg"><i class="fa-solid fa-clock"></i></div>
+                    <div><p class="text-xs text-slate-500 font-medium">មកយឺត</p><p id="stat-late" class="text-2xl font-bold text-amber-600">0</p></div>
+                </div>
+                <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center text-lg"><i class="fa-solid fa-xmark-circle"></i></div>
+                    <div><p class="text-xs text-slate-500 font-medium">អវត្តមាន</p><p id="stat-absent" class="text-2xl font-bold text-rose-600">0</p></div>
+                </div>
+                <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-lg"><i class="fa-solid fa-right-from-bracket"></i></div>
+                    <div><p class="text-xs text-slate-500 font-medium">ស្កេនចេញ</p><p id="stat-out" class="text-2xl font-bold text-indigo-600">0</p></div>
+                </div>
+            </div>
+
+            <!-- Filter & Table -->
+            <div class="max-w-4xl mx-auto bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <h3 class="text-sm font-bold text-slate-700 flex items-center gap-2">
+                        <i class="fa-solid fa-list text-emerald-600"></i>
+                        បញ្ជីវត្តមាន
+                    </h3>
+                    <div class="flex flex-wrap gap-2">
+                        <select id="history-filter" onchange="renderHistory()" class="text-xs bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            <option value="ALL">គ្រប់ស្ថានភាព</option>
+                            <option value="វត្តមាន">វត្តមាន</option>
+                            <option value="យឺត">មកយឺត</option>
+                            <option value="អវត្តមាន">អវត្តមាន</option>
+                            <option value="ចេញ">ស្កេនចេញ</option>
+                        </select>
+                        <button onclick="exportMyHistory()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-1.5 rounded-xl shadow-sm transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-file-excel"></i><span>នាំចេញ Excel</span>
+                        </button>
+                        <button onclick="clearMyHistory()" class="bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold px-3 py-1.5 rounded-xl transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-trash-can"></i><span>លុប</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide">
+                            <tr>
+                                <th class="px-3 py-3">#</th>
+                                <th class="px-3 py-3">ថ្ងៃ</th>
+                                <th class="px-3 py-3">ម៉ោង</th>
+                                <th class="px-3 py-3">ស្ថានភាព</th>
+                                <th class="px-3 py-3">ថ្នាក់</th>
+                            </tr>
+                        </thead>
+                        <tbody id="history-body" class="divide-y divide-slate-100 text-sm"></tbody>
+                    </table>
+                </div>
+
+                <div id="history-empty" class="hidden py-12 px-4 text-center">
+                    <div class="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto text-slate-400 mb-3">
+                        <i class="fa-regular fa-folder-open text-2xl"></i>
+                    </div>
+                    <h4 class="text-base font-bold text-slate-700">មិនទាន់មានប្រវត្តិវត្តមានទេ</h4>
+                    <p class="text-xs text-slate-500 mt-1">សូមស្កេន QR របស់គ្រូ ដើម្បីចាប់ផ្តើមកត់ត្រាវត្តមាន។</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- TAB 4: GOOGLE SHEET                        -->
+        <!-- ========================================== -->
+        <section id="tab-cloud" class="tab-content hidden space-y-6">
+            <div class="max-w-2xl mx-auto bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-4">
+                <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-cloud text-emerald-600"></i>
+                    ភ្ជាប់ជាមួយ Google Sheet
+                </h3>
+                <p class="text-xs text-slate-500">ភ្ជាប់ទៅ Google Sheet ដែលគ្រូបានបង្កើត ដើម្បីទាញវត្តមានដែលគ្រូបានស្កេន ឬវត្តមានរបស់អ្នក។</p>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">API URL (Apps Script /exec)</label>
+                    <input id="cl-url" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">លេខកូដសិស្ស (KEY ក្នុង Code.gs)</label>
+                    <input id="cl-key" type="password" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm">
+                </div>
+                <label class="flex items-center gap-2 text-sm">
+                    <input id="cl-auto" type="checkbox" checked>
+                    ទាញវត្តមានថ្មីពី Sheet រៀងរាល់ 30 វិនាទី
+                </label>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button onclick="cloudSave()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-xl text-sm transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-save"></i> រក្សាទុក & សាកល្បង
+                    </button>
+                    <button onclick="cloudPull(true)" class="bg-teal-600 hover:bg-teal-700 text-white font-semibold py-2.5 rounded-xl text-sm transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-cloud-arrow-down"></i> ទាញពី Sheet
+                    </button>
+                </div>
+
+                <div id="cl-status" class="text-xs text-slate-500"></div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Toast -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-500 mt-auto">
+        <p>© 2026 កម្មវិធីស្រង់វត្តមានដោយ QR Code — ទំព័រសិស្ស • រក្សាទុកទិន្នន័យក្នុង Browser (Offline 100%)</p>
+    </footer>
+
+    <script>
+    /* =========================================================
+       STATE
+       ========================================================= */
+    const STORAGE_KEY_STUDENT = 'khmer_qr_student_info_v1';
+    const STORAGE_KEY_MY_HISTORY = 'khmer_qr_student_history_v1';
+    const STORAGE_KEY_CLOUD = 'khmer_qr_student_cloud_v1';
+
+    let studentInfo = { id: '', name: '', dept: '' };
+    let myHistory = []; // { uid, date, time, status, dept, teacher, subject }
+    let selectedHistoryFilter = 'ALL';
+
+    let html5QrCode = null;
+    let isScanning = false;
+    let cameraFacing = 'environment';
+    let qrRunning = false;
+    let lastScanCooldown = {};
+    let cloudPollTimer = null;
+
+    /* =========================================================
+       INIT
+       ========================================================= */
+    function __init() {
+        setupNetworkIndicator();
+        loadStudentData();
+        updateClock();
+        setInterval(updateClock, 1000);
+        applyFacingUI();
+        renderMyCard();
+        renderHistory();
+        renderCameraWarning();
+        populateCameras();
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', __init);
+    else __init();
+
+    /* =========================================================
+       NETWORK
+       ========================================================= */
+    function setupNetworkIndicator() {
+        const update = () => {
+            const badge = document.getElementById('network-status-badge');
+            const dot = document.getElementById('network-dot');
+            const text = document.getElementById('network-text');
+            if (!badge) return;
+            if (navigator.onLine) {
+                badge.className = 'inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-300/30 border border-emerald-200/50 text-emerald-50';
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-300';
+                text.textContent = 'Online';
+            } else {
+                badge.className = 'inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-300/30 border border-amber-200/50 text-amber-50';
+                dot.className = 'w-2 h-2 rounded-full bg-amber-300 animate-pulse';
+                text.textContent = 'Offline';
+            }
+        };
+        window.addEventListener('online', update);
+        window.addEventListener('offline', update);
+        update();
+    }
+
+    /* =========================================================
+       CLOCK
+       ========================================================= */
+    function updateClock() {
+        const now = new Date();
+        const khmerMonths = ["មករា","កុម្ភៈ","មីនា","មេសា","ឧសភា","មិថុនា","កក្កដា","សីហា","កញ្ញា","តុលា","វិច្ឆិកា","ធ្នូ"];
+        document.getElementById('live-time').textContent = now.toLocaleTimeString('en-GB', { hour12: false });
+        document.getElementById('live-date').textContent = `ថ្ងៃទី ${now.getDate()} ខែ${khmerMonths[now.getMonth()]} ឆ្នាំ ${now.getFullYear()}`;
+    }
+    function getFormattedDate(d = new Date()) { return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+    function getFormattedTime(d = new Date()) { return d.toLocaleTimeString('en-GB', { hour12: false }); }
+    function khmerDateLabel(iso) { const p = iso.split('-'); return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : iso; }
+
+    /* =========================================================
+       TABS
+       ========================================================= */
+    function switchTab(name) {
+        document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+        document.getElementById(`tab-${name}`).classList.remove('hidden');
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.classList.remove('border-white','text-white','font-semibold');
+            btn.classList.add('border-transparent','text-emerald-100','font-medium');
+        });
+        const active = document.getElementById(`tab-btn-${name}`);
+        active.classList.remove('border-transparent','text-emerald-100','font-medium');
+        active.classList.add('border-white','text-white','font-semibold');
+
+        if (name === 'history') renderHistory();
+        if (name === 'mycard') renderMyCard();
+    }
+
+    /* =========================================================
+       STUDENT INFO
+       ========================================================= */
+    function loadStudentData() {
+        try {
+            const s = localStorage.getItem(STORAGE_KEY_STUDENT);
+            if (s) studentInfo = JSON.parse(s);
+        } catch (e) {}
+        document.getElementById('student-id').value = studentInfo.id || '';
+        document.getElementById('student-name').value = studentInfo.name || '';
+        document.getElementById('student-class').value = studentInfo.dept || '';
+
+        try {
+            const h = localStorage.getItem(STORAGE_KEY_MY_HISTORY);
+            if (h) myHistory = JSON.parse(h);
+        } catch (e) {}
+        // Sync saved cloud settings
+        try {
+            const c = JSON.parse(localStorage.getItem(STORAGE_KEY_CLOUD) || '{}');
+            if (c.url) document.getElementById('cl-url').value = c.url;
+            if (c.key) document.getElementById('cl-key').value = c.key;
+        } catch (e) {}
+    }
+
+    function saveStudentInfo() {
+        const id = document.getElementById('student-id').value.trim();
+        const name = document.getElementById('student-name').value.trim();
+        const dept = document.getElementById('student-class').value.trim();
+        if (!id || !name) { showToast('សូមបំពេញអត្តលេខ និងឈ្មោះ!', 'warning'); return; }
+        studentInfo = { id, name, dept };
+        localStorage.setItem(STORAGE_KEY_STUDENT, JSON.stringify(studentInfo));
+        const hint = document.getElementById('student-saved-hint');
+        hint.classList.remove('hidden');
+        setTimeout(() => hint.classList.add('hidden'), 2500);
+        showToast('បានរក្សាទុកព័ត៌មានសិស្ស!', 'success');
+        renderMyCard();
+    }
+
+    /* =========================================================
+       MY QR CARD
+       ========================================================= */
+    function renderMyCard() {
+        const out = document.getElementById('mycard-qr');
+        const nameEl = document.getElementById('mycard-name');
+        const idEl = document.getElementById('mycard-id');
+        const classEl = document.getElementById('mycard-class');
+        const dl = document.getElementById('btn-download-mycard');
+
+        nameEl.textContent = studentInfo.name || '---';
+        idEl.textContent = 'ID: ' + (studentInfo.id || '---');
+        classEl.textContent = studentInfo.dept || 'ថ្នាក់ / ផ្នែក';
+
+        if (!studentInfo.id || !studentInfo.name) {
+            out.innerHTML = '<span class="text-xs text-slate-400 text-center px-4">សូមបំពេញព័ត៌មានសិស្សជាមុនសិន</span>';
+            dl.disabled = true;
+            return;
+        }
+
+        const payload = `${studentInfo.id}|${studentInfo.name}|${studentInfo.dept || 'ទូទៅ'}`;
+        out.innerHTML = '';
+        new QRCode(out, {
+            text: payload,
+            width: 200, height: 200,
+            colorDark: '#0f172a',
+            colorLight: '#ffffff',
+            correctLevel: QRCode.CorrectLevel.H
+        });
+        dl.disabled = false;
+    }
+
+    function downloadMyCard() {
+        const canvas = document.querySelector('#mycard-qr canvas');
+        if (!canvas) { showToast('សូមបំពេញព័ត៌មានជាមុន!', 'warning'); return; }
+        const out = document.createElement('canvas');
+        out.width = 400; out.height = 480;
+        const ctx = out.getContext('2d');
+        ctx.fillStyle = '#ecfdf5'; ctx.fillRect(0, 0, 400, 480);
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(20, 20, 360, 440);
+        ctx.fillStyle = '#059669'; ctx.fillRect(20, 20, 360, 40);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 16px "Kantumruy Pro", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('កាតសម្គាល់វត្តមាន', 200, 47);
+        ctx.drawImage(canvas, 100, 80, 200, 200);
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 18px "Kantumruy Pro", sans-serif';
+        ctx.fillText(studentInfo.name, 200, 320);
+        ctx.fillStyle = '#059669';
+        ctx.font = '14px "Kantumruy Pro", sans-serif';
+        ctx.fillText('ID: ' + studentInfo.id, 200, 345);
+        ctx.fillStyle = '#64748b';
+        ctx.font = '12px "Kantumruy Pro", sans-serif';
+        ctx.fillText(studentInfo.dept || '---', 200, 370);
+        out.toBlob(b => {
+            const url = URL.createObjectURL(b);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `QR-${studentInfo.id}.png`;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }, 'image/png');
+    }
+
+    /* =========================================================
+       CAMERA FACING
+       ========================================================= */
+    function setSegActive(btn, active) {
+        if (!btn) return;
+        btn.classList.toggle('bg-white', active);
+        btn.classList.toggle('shadow-sm', active);
+        btn.classList.toggle('text-emerald-700', active);
+        btn.classList.toggle('text-slate-500', !active);
+    }
+    function applyFacingUI() {
+        setSegActive(document.getElementById('facing-btn-environment'), cameraFacing === 'environment');
+        setSegActive(document.getElementById('facing-btn-user'), cameraFacing === 'user');
+    }
+    function setCameraFacing(f) {
+        cameraFacing = f;
+        document.getElementById('camera-select').value = '';
+        applyFacingUI();
+        if (isScanning) { stopScanner(true).then(startScanner); }
+    }
+    function flipCamera() { setCameraFacing(cameraFacing === 'user' ? 'environment' : 'user'); }
+
+    async function populateCameras() {
+        if (typeof Html5Qrcode === 'undefined') return;
+        const sel = document.getElementById('camera-select');
+        const prev = sel.value;
+        try {
+            const devices = await Html5Qrcode.getCameras();
+            sel.innerHTML = '<option value="">ស្វ័យប្រវត្តិ</option>';
+            (devices||[]).forEach((d,i) => {
+                const o = document.createElement('option');
+                o.value = d.id;
+                o.text = d.label || `កាមេរ៉ាទី ${i+1}`;
+                sel.appendChild(o);
+            });
+            if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+        } catch (e) {}
+    }
+
+    /* =========================================================
+       CAMERA HELPERS
+       ========================================================= */
+    function isInAppBrowser() {
+        return /FBAN|FBAV|FB_IAB|Instagram|Line\/|Telegram|MicroMessenger|Zalo|Messenger|TikTok|musical_ly|KAKAOTALK/i.test(navigator.userAgent || '');
+    }
+    function cameraEnvProblem() {
+        if (!window.isSecureContext) return 'insecure';
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return 'unsupported';
+        return null;
+    }
+    function explainCameraError(err) {
+        const txt = String((err && (err.name || '')) + ' ' + (err && err.message ? err.message : err || ''));
+        if (/NotAllowed|Permission|denied|SecurityError/i.test(txt)) return 'កាមេរ៉ាត្រូវបានបដិសេធ។ សូមអនុញ្ញាត "Camera"។';
+        if (/NotFound|DevicesNotFound/i.test(txt)) return 'រកមិនឃើញកាមេរ៉ា។ សាកប្តូរទៅ "មុខ/ក្រោយ"។';
+        if (/NotReadable|TrackStart|AbortError/i.test(txt)) return 'កាមេរ៉ាកំពុងត្រូវបានប្រើដោយកម្មវិធីផ្សេង។';
+        return 'មិនអាចបើកកាមេរ៉ា (' + txt.trim().slice(0, 60) + ')';
+    }
+    function showCameraProblem(msg) {
+        const el = document.getElementById('camera-warning');
+        el.innerHTML = `<div class="font-bold mb-1"><i class="fa-solid fa-triangle-exclamation mr-1"></i> កាមេរ៉ាមិនដំណើរការ</div><div>${msg}</div><div class="mt-1.5 text-amber-800">👉 ប្រើប៊ូតុង <b>"ថតរូប QR"</b> ខាងក្រោមជំនួស។</div>`;
+        el.classList.remove('hidden');
+        showToast(msg, 'error');
+    }
+    function renderCameraWarning() {
+        const el = document.getElementById('camera-warning');
+        const p = cameraEnvProblem();
+        const inApp = isInAppBrowser();
+        if (!p && !inApp) return;
+        let html = '<div class="font-bold mb-1"><i class="fa-solid fa-circle-info mr-1"></i> ចំណាំ</div>';
+        if (inApp) html += '<div>បើកក្នុង Browser ក្នុងកម្មវិធី (Telegram/FB...) — សូមបើកដោយ Chrome/Safari។</div>';
+        if (p === 'insecure') html += '<div class="mt-1">ទំព័រនេះមិនបានបើកតាម <b>HTTPS</b>។ ប្រើ <b>"ថតរូប QR"</b> ជំនួស។</div>';
+        el.innerHTML = html;
+        el.classList.remove('hidden');
+    }
+
+    /* =========================================================
+       IMAGE UTILS
+       ========================================================= */
+    async function loadImageSource(file) {
+        try { return await createImageBitmap(file); } catch (e) {}
+        return await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = URL.createObjectURL(file); });
+    }
+    async function downscaleImage(file, maxSide = 1000) {
+        const bmp = await loadImageSource(file);
+        const w = bmp.width || bmp.naturalWidth, h = bmp.height || bmp.naturalHeight;
+        if (!w || !h) throw new Error('Invalid image');
+        const k = Math.min(1, maxSide / Math.max(w, h));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(w * k));
+        c.height = Math.max(1, Math.round(h * k));
+        const ctx = c.getContext('2d');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(bmp, 0, 0, c.width, c.height);
+        return await new Promise(r => c.toBlob(b => r(new File([b], 'photo.jpg', { type: 'image/jpeg' })), 'image/jpeg', 0.92));
+    }
+    async function enhanceImageForQR(file) {
+        const bmp = await loadImageSource(file);
+        const w = bmp.width || bmp.naturalWidth, h = bmp.height || bmp.naturalHeight;
+        const maxSide = 1200;
+        const k = Math.min(1, maxSide / Math.max(w, h));
+        const c = document.createElement('canvas');
+        c.width = Math.round(w*k); c.height = Math.round(h*k);
+        const ctx = c.getContext('2d');
+        ctx.drawImage(bmp, 0, 0, c.width, c.height);
+        const img = ctx.getImageData(0, 0, c.width, c.height);
+        const d = img.data;
+        const contrast = 60, factor = (259*(contrast+255))/(255*(259-contrast));
+        for (let i = 0; i < d.length; i += 4) {
+            const gray = 0.299*d[i] + 0.587*d[i+1] + 0.114*d[i+2];
+            let v = factor*(gray - 128) + 128;
+            v = Math.max(0, Math.min(255, v));
+            d[i] = d[i+1] = d[i+2] = v;
+        }
+        ctx.putImageData(img, 0, 0);
+        return await new Promise(r => c.toBlob(b => r(new File([b], 'enhanced.jpg', { type: 'image/jpeg' })), 'image/jpeg', 0.95));
+    }
+
+    /* =========================================================
+       QR PHOTO SCAN
+       ========================================================= */
+    async function scanQrPhoto(file) {
+        if (!(await ensureQrScanLib())) {
+            showToast('ផ្ទុកបណ្ណាល័យស្កេន QR មិនបាន!', 'error');
+            return;
+        }
+        const holderId = 'qr-temp-' + Date.now();
+        const holder = document.createElement('div');
+        holder.id = holderId;
+        holder.style.cssText = 'position:absolute;left:-9999px;top:0;width:600px;height:600px;';
+        document.body.appendChild(holder);
+
+        const scanner = new Html5Qrcode(holderId);
+        let text = null;
+        const attempts = [1200, 800, 500, 1600];
+        for (const s of attempts) {
+            try {
+                const processed = await downscaleImage(file, s);
+                text = await scanner.scanFile(processed, false);
+                if (text) break;
+            } catch (e) {}
+        }
+        if (!text) {
+            try { text = await scanner.scanFile(await enhanceImageForQR(file), false); } catch (e) {}
+        }
+        try { scanner.clear(); } catch (e) {}
+        try { holder.remove(); } catch (e) {}
+
+        if (text) processScannedData(text);
+        else showToast('រកមិនឃើញ QR Code ក្នុងរូបនេះទេ! សូមថតឲ្យច្បាស់ ជិត និងឲ្យ QR ពេញស៊ុម។', 'warning');
+    }
+
+    async function handlePhotoScan(input) {
+        const file = input.files && input.files[0];
+        input.value = '';
+        if (!file) return;
+        showToast('កំពុងវិភាគរូបភាព...', 'info');
+        try { await scanQrPhoto(file); }
+        catch (e) { console.error(e); showToast('មានបញ្ហាក្នុងការវិភាគរូបភាព!', 'error'); }
+    }
+
+    /* =========================================================
+       QR SCANNER
+       ========================================================= */
+    async function ensureQrScanLib() {
+        if (typeof Html5Qrcode !== 'undefined') return true;
+        const urls = [
+            'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js',
+            'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'
+        ];
+        return await new Promise(res => {
+            let i = 0;
+            const next = () => {
+                if (typeof Html5Qrcode !== 'undefined') return res(true);
+                if (i >= urls.length) return res(false);
+                const s = document.createElement('script');
+                s.src = urls[i++];
+                s.onload = () => (typeof Html5Qrcode !== 'undefined' ? res(true) : next());
+                s.onerror = () => { s.remove(); next(); };
+                document.head.appendChild(s);
+            };
+            next();
+        });
+    }
+    function setScanButtons(running) {
+        const b1 = document.getElementById('btn-start-scan');
+        const b2 = document.getElementById('btn-stop-scan');
+        b1.disabled = running;
+        b1.classList.toggle('opacity-50', running);
+        b2.disabled = !running;
+    }
+    async function startScanner() {
+        if (isScanning) return;
+        const placeholder = document.getElementById('camera-placeholder');
+        const problem = cameraEnvProblem();
+        if (problem) {
+            showCameraProblem(problem === 'insecure' ? 'ទំព័រនេះមិនបានបើកតាម HTTPS។ ប្រើ "ថតរូប QR" ជំនួស។' : 'Browser មិនគាំទ្រកាមេរ៉ា។');
+            return;
+        }
+        document.getElementById('camera-warning').classList.add('hidden');
+        placeholder.classList.add('hidden');
+        try {
+            if (!(await ensureQrScanLib())) {
+                showToast('មិនទាន់មានបណ្ណាល័យស្កេន QR!', 'error');
+                placeholder.classList.remove('hidden');
+                return;
+            }
+            document.getElementById('reader').classList.remove('hidden');
+            if (!html5QrCode) html5QrCode = new Html5Qrcode('reader');
+            const cameraId = document.getElementById('camera-select').value;
+            const config = {
+                fps: 10,
+                disableFlip: false,
+                experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+                qrbox: (w,h) => { const s = Math.max(120, Math.floor(Math.min(w,h) * 0.75)); return { width: s, height: s }; }
+            };
+            const cameraConfig = cameraId ? { deviceId: { exact: cameraId } } : { facingMode: cameraFacing };
+            await html5QrCode.start(cameraConfig, config, t => processScannedData(t), () => {});
+            qrRunning = true;
+            isScanning = true;
+            setScanButtons(true);
+            populateCameras();
+            showToast('កាមេរ៉ាបានបើក! ដាក់ QR របស់គ្រូចំកណ្តាល។', 'info');
+        } catch (err) {
+            console.error(err);
+            await stopScanner(true);
+            placeholder.classList.remove('hidden');
+            showCameraProblem(explainCameraError(err));
+        }
+    }
+    async function stopScanner(silent = false) {
+        if (qrRunning && html5QrCode) {
+            try { await html5QrCode.stop(); } catch (e) {}
+            qrRunning = false;
+        }
+        const was = isScanning;
+        isScanning = false;
+        document.getElementById('camera-placeholder').classList.remove('hidden');
+        setScanButtons(false);
+        if (!silent && was) showToast('បានបិទកាមេរ៉ា', 'info');
+    }
+
+    /* =========================================================
+       PROCESS SCANNED DATA (TEACHER'S LIVE QR)
+       ========================================================= */
+    function processScannedData(text) {
+        if (!text) return;
+        const key = text.slice(0, 100);
+        const now = Date.now();
+        if (lastScanCooldown[key] && (now - lastScanCooldown[key] < 5000)) return;
+        lastScanCooldown[key] = now;
+
+        // Parse: LIVE|teacher|subject|class|endTime
+        const parts = String(text).split('|').map(s => s.trim());
+        if (parts[0] !== 'LIVE') {
+            showToast('នេះមិនមែន QR របស់គ្រូទេ! សូមស្កេន QR ដែលគ្រូបង្ហាញ។', 'warning');
+            playBeep('error');
+            return;
+        }
+        const teacher = parts[1] || '---';
+        const subject = parts[2] || '---';
+        const cls = parts[3] || '---';
+        const endTime = parseInt(parts[4] || '0');
+
+        if (endTime && Date.now() > endTime) {
+            showToast('⛔ Session នេះផុតកំណត់ហើយ! សូមសុំគ្រូបើកថ្មី។', 'error');
+            playBeep('error');
+            return;
+        }
+        if (!studentInfo.id || !studentInfo.name) {
+            showToast('សូមបំពេញព័ត៌មានសិស្សជាមុនសិន!', 'warning');
+            switchTab('scan');
+            return;
+        }
+
+        const today = getFormattedDate();
+        const already = myHistory.find(h => h.date === today && h.subject === subject && h.dept === cls && h.status === 'វត្តមាន');
+        if (already) {
+            showToast(`អ្នកបានចុះវត្តមាន "${subject}" ថ្ងៃនេះរួចហើយ!`, 'warning');
+            playBeep();
+            return;
+        }
+
+        const record = {
+            uid: 'h-' + Date.now() + Math.random().toString(36).slice(2,6),
+            date: today,
+            time: getFormattedTime(),
+            status: 'វត្តមាន',
+            dept: cls,
+            teacher, subject,
+            studentId: studentInfo.id,
+            studentName: studentInfo.name
+        };
+        myHistory.push(record);
+        saveHistory();
+        renderHistory();
+        showLastScan(record);
+        playBeep('success');
+        showToast(`✅ ចុះវត្តមាន "${subject}" បានជោគជ័យ!`, 'success');
+        if (cloudSaved()) cloudPushOne(record);
+    }
+
+    function handleManualLive() {
+        const val = document.getElementById('manual-live-input').value.trim();
+        if (!val) { showToast('សូមបញ្ចូលកូដ LIVE!', 'warning'); return; }
+        processScannedData(val);
+        document.getElementById('manual-live-input').value = '';
+    }
+
+    function showLastScan(rec) {
+        const el = document.getElementById('last-scan-content');
+        el.className = 'rounded-xl p-4 border bg-emerald-50 border-emerald-200 text-emerald-800';
+        el.innerHTML = `
+            <div class="text-left space-y-1">
+                <div class="text-xs font-semibold opacity-75">${escapeHTML(rec.time)} • ${escapeHTML(rec.date)}</div>
+                <div class="text-lg font-bold">${escapeHTML(rec.studentName)}</div>
+                <div class="text-xs">${escapeHTML(rec.subject)} • ${escapeHTML(rec.dept)}</div>
+                <div class="text-sm font-bold pt-1">✓ វត្តមាន</div>
+            </div>
+        `;
+    }
+
+    /* =========================================================
+       HISTORY
+       ========================================================= */
+    function saveHistory() {
+        localStorage.setItem(STORAGE_KEY_MY_HISTORY, JSON.stringify(myHistory));
+        document.getElementById('nav-badge-history').textContent = myHistory.length;
+    }
+
+    function renderHistory() {
+        const filter = document.getElementById('history-filter').value || 'ALL';
+        const list = filter === 'ALL' ? myHistory : myHistory.filter(h => h.status === filter);
+        const body = document.getElementById('history-body');
+        const empty = document.getElementById('history-empty');
+
+        document.getElementById('stat-present').textContent = myHistory.filter(h => h.status === 'វត្តមាន').length;
+        document.getElementById('stat-late').textContent = myHistory.filter(h => h.status === 'យឺត').length;
+        document.getElementById('stat-absent').textContent = myHistory.filter(h => h.status === 'អវត្តមាន').length;
+        document.getElementById('stat-out').textContent = myHistory.filter(h => h.status === 'ចេញ').length;
+        document.getElementById('nav-badge-history').textContent = myHistory.length;
+
+        if (list.length === 0) {
+            empty.classList.remove('hidden');
+            body.innerHTML = '';
+            return;
+        }
+        empty.classList.add('hidden');
+
+        const statusColor = s => ({
+            'វត្តមាន': 'bg-emerald-100 text-emerald-700',
+            'យឺត': 'bg-amber-100 text-amber-700',
+            'អវត្តមាន': 'bg-rose-100 text-rose-700',
+            'ចេញ': 'bg-indigo-100 text-indigo-700'
+        }[s] || 'bg-slate-100 text-slate-600');
+
+        const sorted = [...list].sort((a,b) => (b.date + b.time).localeCompare(a.date + a.time));
+        body.innerHTML = sorted.map((h, i) => `
+            <tr class="hover:bg-slate-50/70">
+                <td class="px-3 py-2 text-xs text-slate-400">${i+1}</td>
+                <td class="px-3 py-2 text-xs font-medium">${escapeHTML(h.date)}</td>
+                <td class="px-3 py-2 text-xs">${escapeHTML(h.time)}</td>
+                <td class="px-3 py-2">
+                    <span class="px-2 py-0.5 rounded-lg text-xs font-semibold ${statusColor(h.status)}">${escapeHTML(h.status)}</span>
+                </td>
+                <td class="px-3 py-2 text-xs">${escapeHTML(h.dept || '-')}</td>
+            </tr>
+        `).join('');
+    }
+
+    function exportMyHistory() {
+        if (myHistory.length === 0) { showToast('មិនមានទិន្នន័យ!', 'warning'); return; }
+        const data = myHistory.map(h => ({
+            'Date': h.date,
+            'Time': h.time,
+            'Status': h.status,
+            'Class': h.dept,
+            'Teacher': h.teacher,
+            'Subject': h.subject
+        }));
+        const ws = XLSX.utils.json_to_sheet(data);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'MyAttendance');
+        XLSX.writeFile(wb, `my-attendance-${getFormattedDate()}.xlsx`);
+        showToast('បាននាំចេញ!', 'success');
+    }
+
+    function clearMyHistory() {
+        if (!confirm('តើអ្នកពិតជាចង់លុបប្រវត្តិវត្តមានទាំងអស់មែនទេ?')) return;
+        myHistory = [];
+        saveHistory();
+        renderHistory();
+        showToast('បានលុបប្រវត្តិវត្តមាន', 'info');
+    }
+
+    /* =========================================================
+       GOOGLE SHEET SYNC
+       ========================================================= */
+    function cloudSaved() {
+        try {
+            const c = JSON.parse(localStorage.getItem(STORAGE_KEY_CLOUD) || '{}');
+            return !!(c.url && c.key);
+        } catch (e) { return false; }
+    }
+    function cloudSave() {
+        const url = document.getElementById('cl-url').value.trim();
+        const key = document.getElementById('cl-key').value.trim();
+        if (!url) { document.getElementById('cl-status').textContent = 'សូមបញ្ចូល API URL!'; return; }
+        localStorage.setItem(STORAGE_KEY_CLOUD, JSON.stringify({ url, key }));
+        document.getElementById('cloud-dot').className = 'w-2 h-2 rounded-full bg-emerald-500';
+        document.getElementById('cl-status').textContent = '✅ បានរក្សាទុក — កំពុងសាកល្បង...';
+        testCloudConnection(url, key);
+    }
+    async function testCloudConnection(url, key) {
+        try {
+            const res = await fetch(`${url}?key=${encodeURIComponent(key)}&action=ping`, { method: 'GET' });
+            if (res.ok) {
+                document.getElementById('cl-status').textContent = '✅ ភ្ជាប់បានជោគជ័យ!';
+                if (document.getElementById('cl-auto').checked) startCloudPoll();
+            } else {
+                document.getElementById('cl-status').textContent = '⚠️ ភ្ជាប់បានតែឆ្លើយតបមិនល្អ';
+            }
+        } catch (e) {
+            document.getElementById('cl-status').textContent = '❌ មិនអាចភ្ជាប់បាន (CORS ឬ URL ខុស)';
+        }
+    }
+    async function cloudPull(silent) {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY_CLOUD) || '{}');
+        if (!saved.url) { if (!silent) showToast('សូមរក្សាទុក URL ជាមុន!', 'warning'); return; }
+        try {
+            const res = await fetch(`${saved.url}?key=${encodeURIComponent(saved.key || '')}&studentId=${encodeURIComponent(studentInfo.id)}`);
+            const data = await res.json();
+            if (Array.isArray(data)) {
+                let added = 0;
+                data.forEach(r => {
+                    if (!r.uid) return;
+                    if (!myHistory.some(h => h.uid === r.uid)) {
+                        myHistory.push(r);
+                        added++;
+                    }
+                });
+                saveHistory();
+                renderHistory();
+                if (!silent) showToast(`បានទាញ ${added} កំណត់ត្រាពី Sheet!`, 'success');
+                else if (added > 0) showToast(`បានទាញ ${added} ថ្មីពី Sheet!`, 'info');
+            }
+        } catch (e) { if (!silent) showToast('ទាញពី Sheet មិនបាន!', 'error'); }
+    }
+    async function cloudPushOne(record) {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY_CLOUD) || '{}');
+        if (!saved.url) return;
+        try {
+            await fetch(saved.url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ key: saved.key, record })
+            });
+        } catch (e) {}
+    }
+    function startCloudPoll() {
+        if (cloudPollTimer) clearInterval(cloudPollTimer);
+        cloudPollTimer = setInterval(() => {
+            if (document.getElementById('cl-auto').checked) cloudPull(true);
+        }, 30000);
+    }
+
+    /* =========================================================
+       HELPERS
+       ========================================================= */
+    function escapeHTML(s) {
+        return String(s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+    function showToast(msg, type = 'info') {
+        const c = document.getElementById('toast-container');
+        const el = document.createElement('div');
+        const colors = {
+            success: 'bg-emerald-600 text-white',
+            error: 'bg-rose-600 text-white',
+            warning: 'bg-amber-500 text-slate-900',
+            info: 'bg-slate-800 text-white'
+        };
+        el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-sm font-medium ${colors[type] || colors.info}`;
+        el.textContent = msg;
+        c.appendChild(el);
+        setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.3s'; setTimeout(() => el.remove(), 350); }, 3500);
+    }
+    function playBeep(type = 'success') {
+        try {
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = ctx.createOscillator(), gain = ctx.createGain();
+            osc.connect(gain); gain.connect(ctx.destination);
+            if (type === 'success') {
+                osc.type = 'sine'; osc.frequency.setValueAtTime(880, ctx.currentTime);
+                gain.gain.setValueAtTime(0.15, ctx.currentTime);
+                osc.start(); osc.stop(ctx.currentTime + 0.15);
+            } else {
+                osc.type = 'triangle'; osc.frequency.setValueAtTime(300, ctx.currentTime);
+                gain.gain.setValueAtTime(0.2, ctx.currentTime);
+                osc.start(); osc.stop(ctx.currentTime + 0.25);
+            }
+        } catch (e) {}
+    }
+
+    /* =========================================================
+       EXPOSE
+       ========================================================= */
+    window.switchTab = switchTab;
+    window.startScanner = startScanner;
+    window.stopScanner = stopScanner;
+    window.setCameraFacing = setCameraFacing;
+    window.flipCamera = flipCamera;
+    window.handlePhotoScan = handlePhotoScan;
+    window.handleManualLive = handleManualLive;
+    window.saveStudentInfo = saveStudentInfo;
+    window.downloadMyCard = downloadMyCard;
+    window.renderHistory = renderHistory;
+    window.exportMyHistory = exportMyHistory;
+    window.clearMyHistory = clearMyHistory;
+    window.cloudSave = cloudSave;
+    window.cloudPull = cloudPull;
+    </script>
+</body>
+</html>
